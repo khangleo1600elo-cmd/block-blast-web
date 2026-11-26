@@ -1,1 +1,1 @@
-play now at : https://khangleo1600elo-cmd.github.io/grip-pop-8x8/
+play now at : [https://khangleo1600elo-cmd.github.io/block-blast-web/](https://khangleo1600elo-cmd.github.io/block-blast-web/)

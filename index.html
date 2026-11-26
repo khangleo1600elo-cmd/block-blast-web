@@ -574,4 +574,319 @@
 
     function randomPiece() {
       const matrix = SHAPES[Math.floor(Math.random() * SHAPES.length)];
-      const
+      const color = COLOR_VARS[Math.floor(Math.random() * COLOR_VARS.length)];
+      return { matrix, color };
+    }
+
+    function refillPiecesIfNeeded() {
+      if (pieces.every((p) => p === null)) {
+        pieces = [randomPiece(), randomPiece(), randomPiece()];
+      }
+    }
+
+    function canPlace(matrix, startR, startC) {
+      const rows = matrix.length;
+      const cols = matrix[0].length;
+      if (startR < 0 || startC < 0 || startR + rows > SIZE || startC + cols > SIZE) {
+        return false;
+      }
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (matrix[r][c] && grid[startR + r][startC + c] !== null) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
+
+    function hasAnyValidMove() {
+      for (const piece of pieces) {
+        if (!piece) continue;
+        for (let r = 0; r < SIZE; r++) {
+          for (let c = 0; c < SIZE; c++) {
+            if (canPlace(piece.matrix, r, c)) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+
+    function renderDock() {
+      dockEl.innerHTML = "";
+      pieces.forEach((piece, slotIdx) => {
+        const slot = document.createElement("div");
+        slot.className = "piece-slot";
+
+        if (!piece) {
+          slot.style.visibility = "hidden";
+          dockEl.appendChild(slot);
+          return;
+        }
+
+        let playable = false;
+        for (let r = 0; r < SIZE && !playable; r++) {
+          for (let c = 0; c < SIZE && !playable; c++) {
+            if (canPlace(piece.matrix, r, c)) playable = true;
+          }
+        }
+
+        if (!playable) {
+          slot.classList.add("disabled");
+        }
+
+        if (dragState && dragState.slotIdx === slotIdx) {
+          slot.classList.add("dragging-source");
+        }
+
+        const mini = document.createElement("div");
+        mini.className = "mini-grid";
+        const cols = piece.matrix[0].length;
+        mini.style.gridTemplateColumns = `repeat(${cols}, 14px)`;
+
+        piece.matrix.forEach((row) => {
+          row.forEach((v) => {
+            const mc = document.createElement("div");
+            mc.className = "mini-cell " + (v ? "filled" : "empty");
+            if (v) mc.style.background = piece.color;
+            mini.appendChild(mc);
+          });
+        });
+
+        slot.appendChild(mini);
+        slot.addEventListener("pointerdown", (e) => startDrag(e, slotIdx));
+        dockEl.appendChild(slot);
+      });
+    }
+
+    function computeTargetAnchor(clientX, clientY, matrix) {
+      const rect = boardEl.getBoundingClientRect();
+      const rows = matrix.length;
+      const cols = matrix[0].length;
+      const cellSpan = rect.width / SIZE;
+
+      const liftedY = clientY - cellSpan * (rows * 0.65 + 0.5);
+      const centerX = clientX - (cols * cellSpan) / 2;
+      const centerY = liftedY - (rows * cellSpan) / 2;
+
+      const startC = Math.round((centerX - rect.left) / cellSpan);
+      const startR = Math.round((centerY - rect.top) / cellSpan);
+      return { startR, startC };
+    }
+
+    function findLinesToClear(tempGrid) {
+      const rowsToClear = [];
+      const colsToClear = [];
+
+      for (let r = 0; r < SIZE; r++) {
+        if (tempGrid[r].every((cell) => cell !== null)) {
+          rowsToClear.push(r);
+        }
+      }
+      for (let c = 0; c < SIZE; c++) {
+        let full = true;
+        for (let r = 0; r < SIZE; r++) {
+          if (tempGrid[r][c] === null) {
+            full = false;
+            break;
+          }
+        }
+        if (full) colsToClear.push(c);
+      }
+      return { rowsToClear, colsToClear };
+    }
+
+    function startDrag(e, slotIdx) {
+      const piece = pieces[slotIdx];
+      if (!piece) return;
+      e.preventDefault();
+
+      const rect = boardEl.getBoundingClientRect();
+      const cellSize = Math.max(22, Math.floor((rect.width - 18) / SIZE));
+      const rows = piece.matrix.length;
+      const cols = piece.matrix[0].length;
+
+      ghostEl.innerHTML = "";
+      ghostEl.style.gridTemplateColumns = `repeat(${cols}, ${cellSize}px)`;
+      piece.matrix.forEach((row) => {
+        row.forEach((v) => {
+          const gc = document.createElement("div");
+          gc.className = "ghost-cell " + (v ? "filled" : "empty");
+          gc.style.width = `${cellSize}px`;
+          gc.style.height = `${cellSize}px`;
+          if (v) gc.style.background = piece.color;
+          ghostEl.appendChild(gc);
+        });
+      });
+
+      ghostEl.style.display = "grid";
+      ghostEl.style.left = `${e.clientX}px`;
+      ghostEl.style.top = `${e.clientY - cellSize * (rows * 0.65 + 0.5)}px`;
+
+      dragState = { slotIdx, piece, x: e.clientX, y: e.clientY };
+      renderDock();
+      updateDragPreview();
+    }
+
+    function updateDragPreview() {
+      if (!dragState) return;
+      const { startR, startC } = computeTargetAnchor(dragState.x, dragState.y, dragState.piece.matrix);
+      if (!canPlace(dragState.piece.matrix, startR, startC)) {
+        renderBoard([], []);
+        return;
+      }
+
+      const previewCells = [];
+      const tempGrid = grid.map((r) => [...r]);
+
+      dragState.piece.matrix.forEach((row, rOffset) => {
+        row.forEach((v, cOffset) => {
+          if (v) {
+            const rr = startR + rOffset;
+            const cc = startC + cOffset;
+            previewCells.push([rr, cc]);
+            tempGrid[rr][cc] = dragState.piece.color;
+          }
+        });
+      });
+
+      const { rowsToClear, colsToClear } = findLinesToClear(tempGrid);
+      const hintCells = [];
+      rowsToClear.forEach((r) => {
+        for (let c = 0; c < SIZE; c++) hintCells.push([r, c]);
+      });
+      colsToClear.forEach((c) => {
+        for (let r = 0; r < SIZE; r++) hintCells.push([r, c]);
+      });
+
+      renderBoard(previewCells, hintCells);
+    }
+
+    function endDrag() {
+      if (!dragState) return;
+      const { slotIdx, piece, x, y } = dragState;
+      const { startR, startC } = computeTargetAnchor(x, y, piece.matrix);
+
+      ghostEl.style.display = "none";
+      dragState = null;
+
+      if (canPlace(piece.matrix, startR, startC)) {
+        let placedCount = 0;
+        piece.matrix.forEach((row, rOffset) => {
+          row.forEach((v, cOffset) => {
+            if (v) {
+              grid[startR + rOffset][startC + cOffset] = piece.color;
+              placedCount++;
+            }
+          });
+        });
+
+        pieces[slotIdx] = null;
+        score += placedCount;
+        playTone(440, 0.07, "triangle");
+
+        const { rowsToClear, colsToClear } = findLinesToClear(grid);
+        const totalLines = rowsToClear.length + colsToClear.length;
+
+        if (totalLines > 0) {
+          const toClear = new Set();
+          rowsToClear.forEach((r) => {
+            for (let c = 0; c < SIZE; c++) toClear.add(`${r},${c}`);
+          });
+          colsToClear.forEach((c) => {
+            for (let r = 0; r < SIZE; r++) toClear.add(`${r},${c}`);
+          });
+
+          score += totalLines * 10 * totalLines;
+          playTone(660, 0.14, "sine");
+
+          toClear.forEach((key) => {
+            const [r, c] = key.split(",").map(Number);
+            const idx = r * SIZE + c;
+            boardEl.children[idx].classList.add("clearing");
+          });
+
+          setTimeout(() => {
+            toClear.forEach((key) => {
+              const [r, c] = key.split(",").map(Number);
+              grid[r][c] = null;
+            });
+            refillPiecesIfNeeded();
+            updateScoreUI();
+            renderBoard();
+            renderDock();
+            checkGameOver();
+          }, 160);
+        } else {
+          refillPiecesIfNeeded();
+          updateScoreUI();
+          renderBoard();
+          renderDock();
+          checkGameOver();
+        }
+      } else {
+        renderBoard();
+        renderDock();
+      }
+    }
+
+    function checkGameOver() {
+      if (!hasAnyValidMove()) {
+        updateScoreUI();
+        document.getElementById("finalScoreText").textContent = `Điểm của bạn: ${score}`;
+        document.getElementById("finalBestText").textContent = `Kỷ lục: ${bestScore}`;
+        gameOverModal.classList.add("open");
+      }
+    }
+
+    function resetGame() {
+      grid = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+      pieces = [randomPiece(), randomPiece(), randomPiece()];
+      score = 0;
+      gameOverModal.classList.remove("open");
+      updateScoreUI();
+      renderBoard();
+      renderDock();
+    }
+
+    window.addEventListener("pointermove", (e) => {
+      if (!dragState) return;
+      dragState.x = e.clientX;
+      dragState.y = e.clientY;
+      const rect = boardEl.getBoundingClientRect();
+      const cellSize = Math.max(22, Math.floor((rect.width - 18) / SIZE));
+      const rows = dragState.piece.matrix.length;
+      ghostEl.style.left = `${e.clientX}px`;
+      ghostEl.style.top = `${e.clientY - cellSize * (rows * 0.65 + 0.5)}px`;
+      updateDragPreview();
+    });
+
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+
+    themeBtn.addEventListener("click", () => {
+      const nextIdx = (THEMES.indexOf(currentTheme) + 1) % THEMES.length;
+      applyTheme(THEMES[nextIdx]);
+    });
+
+    soundBtn.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      soundBtn.textContent = soundEnabled ? "Sound: On" : "Sound: Off";
+    });
+
+    document.getElementById("restartBtn").addEventListener("click", resetGame);
+    document.getElementById("playAgainBtn").addEventListener("click", resetGame);
+    document.getElementById("helpBtn").addEventListener("click", () => helpModal.classList.add("open"));
+    document.getElementById("closeHelpBtn").addEventListener("click", () => helpModal.classList.remove("open"));
+    helpModal.addEventListener("click", (e) => {
+      if (e.target === helpModal) helpModal.classList.remove("open");
+    });
+
+    applyTheme(currentTheme);
+    buildBoardDOM();
+    resetGame();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Grid Pop 8x8</title>
+    <meta name="description" content="Trò chơi xếp khối 8x8 tối giản trực tuyến.">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #F8F7F4;
+            color: #1C1917;
+            min-height: 100dvh;
+            overflow-x: hidden;
+        }
+
+        @keyframes boardShake {
+            0%, 100% { transform: translate(0, 0); }
+            25% { transform: translate(-3px, 2px); }
+            50% { transform: translate(3px, -2px); }
+            75% { transform: translate(-2px, -1px); }
+        }
+
+        .shake-board {
+            animation: boardShake 0.26s ease-in-out both;
+        }
+
+        #gameCanvas {
+            touch-action: none;
+            display: block;
+            margin: 0 auto;
+            border-radius: 1.25rem;
+            background-color: #FFFFFF;
+            box-shadow: 0 10px 30px -10px rgba(28, 25, 23, 0.08), 0 0 0 1px #E7E5E4;
+        }
+
+        .modal-overlay {
+            background-color: rgba(28, 25, 23, 0.45);
+            backdrop-filter: blur(4px);
+            transition: opacity 0.18s ease;
+        }
+    </style>
+</head>
+<body class="flex flex-col justify-between items-center px-4 py-4 sm:py-6">
+
+    <!-- TOP BAR: Tiêu đề, Điểm số & Các nút chức năng gọn gàng -->
+    <header class="w-full max-w-[420px]">
+        <div class="flex items-center justify-between mb-3">
+            <!-- Tên game -->
+            <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-sm bg-[#E11D48] inline-block"></span>
+                <h1 class="text-lg font-extrabold tracking-tight text-[#1C1917]">Grid Pop <span class="text-[#78716C] font-semibold">8×8</span></h1>
+            </div>
+
+            <!-- Nhóm nút điều khiển: Hướng dẫn (?), Âm thanh, Chơi lại -->
+            <div class="flex items-center gap-1.5">
+                <button id="btnHelp" aria-label="Hướng dẫn" title="Cách chơi" class="w-9 h-9 rounded-full bg-white hover:bg-[#F5F5F4] active:scale-95 text-[#44403C] border border-[#E7E5E4] flex items-center justify-center font-bold text-sm shadow-xs transition cursor-pointer">
+                    ?
+                </button>
+
+                <button id="btnSound" aria-label="Âm thanh" title="Bật/tắt âm thanh" class="w-9 h-9 rounded-full bg-white hover:bg-[#F5F5F4] active:scale-95 text-[#44403C] border border-[#E7E5E4] flex items-center justify-center shadow-xs transition cursor-pointer">
+                    <svg id="iconSoundOn" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+                    </svg>
+                    <svg id="iconSoundOff" class="w-4 h-4 text-[#A8A29E] hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+                    </svg>
+                </button>
+
+                <button id="btnRestart" aria-label="Chơi lại" title="Ván mới" class="w-9 h-9 rounded-full bg-white hover:bg-[#F5F5F4] active:scale-95 text-[#44403C] border border-[#E7E5E4] flex items-center justify-center shadow-xs transition cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Thanh điểm số tối giản -->
+        <div class="grid grid-cols-3 gap-2">
+            <div class="bg-white border border-[#E7E5E4] rounded-2xl px-3.5 py-2">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">Điểm</div>
+                <div id="uiScore" class="text-xl font-extrabold text-[#1C1917] tabular-nums leading-tight mt-0.5">0</div>
+            </div>
+
+            <div class="bg-white border border-[#E7E5E4] rounded-2xl px-3.5 py-2 text-center">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">Combo</div>
+                <div id="uiCombo" class="text-xl font-extrabold text-[#78716C] tabular-nums leading-tight mt-0.5">×1</div>
+            </div>
+
+            <div class="bg-white border border-[#E7E5E4] rounded-2xl px-3.5 py-2 text-right">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">Kỷ lục</div>
+                <div id="uiBest" class="text-xl font-extrabold text-[#D97706] tabular-nums leading-tight mt-0.5">0</div>
+            </div>
+        </div>
+    </header>
+
+    <!-- KHU VỰC GAME CHÍNH -->
+    <main class="w-full max-w-[420px] my-auto py-3">
+        <div id="canvasWrapper" class="w-full">
+            <canvas id="gameCanvas"></canvas>
+        </div>
+    </main>
+
+    <!-- FOOTER TỐI GIẢN -->
+    <footer class="w-full max-w-[420px] pt-2 pb-1 flex items-center justify-between text-[11px] text-[#A8A29E]">
+        <span>Grid Pop 8×8</span>
+        <button id="btnPrivacy" class="hover:text-[#57534E] underline underline-offset-2 transition cursor-pointer">Privacy Policy</button>
+    </footer>
+
+    <!-- MODAL HƯỚNG DẪN CHƠI (Bấm nút ?) -->
+    <div id="helpModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-overlay">
+        <div class="bg-white border border-[#E7E5E4] rounded-3xl max-w-xs w-full p-5 shadow-xl">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-base font-extrabold text-[#1C1917]">Cách chơi</h2>
+                <button onclick="closeModal('helpModal')" class="w-7 h-7 rounded-full bg-[#F5F5F4] hover:bg-[#E7E5E4] text-[#57534E] flex items-center justify-center text-sm font-bold cursor-pointer">✕</button>
+            </div>
+            <ul class="text-xs text-[#44403C] space-y-2.5 leading-relaxed">
+                <li class="flex items-start gap-2">
+                    <span class="font-bold text-[#1C1917]">1.</span>
+                    <span>Kéo thả các khối gạch từ khay dưới vào bàn cờ 8×8.</span>
+                </li>
+                <li class="flex items-start gap-2">
+                    <span class="font-bold text-[#1C1917]">2.</span>
+                    <span>Lấp đầy <strong>1 hàng ngang</strong> hoặc <strong>1 cột dọc</strong> để xóa khối và ghi điểm.</span>
+                </li>
+                <li class="flex items-start gap-2">
+                    <span class="font-bold text-[#1C1917]">3.</span>
+                    <span>Xóa nhiều hàng/cột cùng lúc hoặc ăn điểm liên tiếp qua các lượt để nhân hệ số <strong>Combo</strong>.</span>
+                </li>
+                <li class="flex items-start gap-2">
+                    <span class="font-bold text-[#1C1917]">4.</span>
+                    <span>Ván chơi kết thúc khi không còn chỗ đặt cho bất kỳ khối nào trong khay.</span>
+                </li>
+            </ul>
+            <button onclick="closeModal('helpModal')" class="mt-4 w-full py-2.5 rounded-xl bg-[#1C1917] hover:bg-[#292524] text-white font-bold text-xs transition cursor-pointer">
+                Đã hiểu
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL GAME OVER -->
+    <div id="gameOverModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-overlay">
+        <div class="bg-white border border-[#E7E5E4] rounded-3xl max-w-xs w-full p-6 text-center shadow-xl">
+            <h2 class="text-xl font-extrabold text-[#1C1917]">Hết nước đi</h2>
+            <p class="text-xs text-[#78716C] mt-1 mb-4">Không còn vị trí trống phù hợp cho các khối còn lại.</p>
+
+            <div class="bg-[#F8F7F4] border border-[#E7E5E4] rounded-2xl p-3.5 mb-4 grid grid-cols-2 gap-2">
+                <div>
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-[#78716C]">Điểm ván này</div>
+                    <div id="goScore" class="text-2xl font-extrabold text-[#1C1917] mt-0.5 tabular-nums">0</div>
+                </div>
+                <div class="border-l border-[#E7E5E4]">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-[#78716C]">Kỷ lục</div>
+                    <div id="goBest" class="text-2xl font-extrabold text-[#D97706] mt-0.5 tabular-nums">0</div>
+                </div>
+            </div>
+
+            <div id="goNewBest" class="hidden mb-3 py-1 px-3 rounded-full bg-[#FEF3C7] text-[#B45309] text-[11px] font-bold">
+                Kỷ lục mới!
+            </div>
+
+            <button id="btnPlayAgain" class="w-full py-3 rounded-2xl bg-[#1C1917] hover:bg-[#292524] active:scale-95 text-white font-bold text-sm transition cursor-pointer">
+                Chơi lại
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL PRIVACY POLICY -->
+    <div id="privacyModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-overlay">
+        <div class="bg-white border border-[#E7E5E4] rounded-3xl max-w-xs w-full p-5 shadow-xl">
+            <div class="flex items-center justify-between mb-2.5">
+                <h2 class="text-sm font-extrabold text-[#1C1917]">Privacy Policy</h2>
+                <button onclick="closeModal('privacyModal')" class="w-7 h-7 rounded-full bg-[#F5F5F4] hover:bg-[#E7E5E4] text-[#57534E] flex items-center justify-center text-sm font-bold cursor-pointer">✕</button>
+            </div>
+            <p class="text-xs text-[#57534E] leading-relaxed mb-2">
+                Grid Pop 8×8 lưu điểm cao nhất và tùy chọn âm thanh cục bộ trên trình duyệt của bạn thông qua <code>localStorage</code> và không thu thập dữ liệu cá nhân.
+            </p>
+            <p class="text-xs text-[#57534E] leading-relaxed">
+                Trang web có thể hiển thị quảng cáo từ bên thứ ba (như Google AdSense), các dịch vụ này có thể sử dụng cookie tiêu chuẩn để phân phối quảng cáo phù hợp.
+            </p>
+            <button onclick="closeModal('privacyModal')" class="mt-4 w-full py-2 rounded-xl bg-[#F5F5F4] hover:bg-[#E7E5E4] text-[#1C1917] font-bold text-xs transition cursor-pointer">
+                Đóng
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * GRID POP 8x8 — MINIMALIST EDITION
+         * ============================================================================
+         */
+
+        // --- 1. ÂM THANH TỔNG HỢP (WEB AUDIO API) ---
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = localStorage.getItem('gp8_muted') === 'true';
+            }
+
+            ensureContext() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggle() {
+                this.muted = !this.muted;
+                localStorage.setItem('gp8_muted', this.muted);
+                return this.muted;
+            }
+
+            pickup() {
+                if (this.muted) return;
+                this.ensureContext();
+                if (!this.ctx) return;
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(340, t);
+                osc.frequency.exponentialRampToValueAtTime(520, t + 0.05);
+                gain.gain.setValueAtTime(0.08, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + 0.055);
+            }
+
+            place() {
+                if (this.muted) return;
+                this.ensureContext();
+                if (!this.ctx) return;
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(220, t);
+                osc.frequency.exponentialRampToValueAtTime(105, t + 0.075);
+                gain.gain.setValueAtTime(0.16, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + 0.08);
+            }
+
+            invalid() {
+                if (this.muted) return;
+                this.ensureContext();
+                if (!this.ctx) return;
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(150, t);
+                osc.frequency.linearRampToValueAtTime(115, t + 0.06);
+                gain.gain.setValueAtTime(0.06, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + 0.065);
+            }
+
+            clear(combo = 1, lines = 1) {
+                if (this.muted) return;
+                this.ensureContext();
+                if (!this.ctx) return;
+                const t = this.ctx.currentTime;
+                const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
+                const pitchBoost = Math.min(1 + (combo - 1) * 0.07, 1.5);
+                const count = Math.min(lines + 1, 4);
+
+                for (let i = 0; i < count; i++) {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    const start = t + i * 0.05;
+                    osc.frequency.setValueAtTime(notes[i] * pitchBoost, start);
+                    gain.gain.setValueAtTime(0.14, start);
+                    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(start);
+                    osc.stop(start + 0.23);
+                }
+            }
+
+            gameOver() {
+                if (this.muted) return;
+                this.ensureContext();
+                if (!this.ctx) return;
+                const t = this.ctx.currentTime;
+                const notes = [392.0, 349.23, 329.63, 261.63];
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    const start = t + idx * 0.12;
+                    osc.frequency.setValueAtTime(freq, start);
+                    gain.gain.setValueAtTime(0.12, start);
+                    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.24);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(start);
+                    osc.stop(start + 0.25);
+                });
+            }
+        }
+
+        const sfx = new SoundEngine();
+
+        // --- 2. BẢNG MÀU PHẲNG HIỆN ĐẠI & DANH SÁCH KHỐI ---
+        const GRID_SIZE = 8;
+
+        // Bảng màu lấy cảm hứng từ thiết kế biên tập hiện đại, tương phản rõ trên nền giấy ấm
+        const PALETTE = [
+            { fill: '#E11D48', border: '#BE123C', highlight: '#FDA4AF' }, // Coral Red
+            { fill: '#0284C7', border: '#0369A1', highlight: '#7DD3FC' }, // Cerulean Blue
+            { fill: '#0D9488', border: '#0F766E', highlight: '#5EEAD4' }, // Teal
+            { fill: '#D97706', border: '#B45309', highlight: '#FCD34D' }, // Warm Amber
+            { fill: '#7C3AED', border: '#6D28D9', highlight: '#C4B5FD' }, // Indigo Violet
+            { fill: '#16A34A', border: '#15803D', highlight: '#86EFAC' }  // Leaf Green
+        ];
+
+        const SHAPES = [
+            { matrix: [[1]], weight: 4 },
+            { matrix: [[1, 1]], weight: 7 },
+            { matrix: [[1], [1]], weight: 7 },
+            { matrix: [[1, 1, 1]], weight: 8 },
+            { matrix: [[1], [1], [1]], weight: 8 },
+            { matrix: [[1, 1, 1, 1]], weight: 6 },
+            { matrix: [[1], [1], [1], [1]], weight: 6 },
+            { matrix: [[1, 1, 1, 1, 1]], weight: 4 },
+            { matrix: [[1], [1], [1], [1], [1]], weight: 4 },
+
+            { matrix: [[1, 1], [1, 1]], weight: 10 },
+            { matrix: [[1, 1, 1], [1, 1, 1], [1, 1, 1]], weight: 4 },
+
+            { matrix: [[1, 0], [1, 1]], weight: 7 },
+            { matrix: [[0, 1], [1, 1]], weight: 7 },
+            { matrix: [[1, 1], [1, 0]], weight: 7 },
+            { matrix: [[1, 1], [0, 1]], weight: 7 },
+
+            { matrix: [[1, 0], [1, 0], [1, 1]], weight: 5 },
+            { matrix: [[0, 1], [0, 1], [1, 1]], weight: 5 },
+            { matrix: [[1, 1, 1], [1, 0, 0]], weight: 5 },
+            { matrix: [[1, 1, 1], [0, 0, 1]], weight: 5 },
+            { matrix: [[1, 0, 0], [1, 0, 0], [1, 1, 1]], weight: 3 },
+            { matrix: [[0, 0, 1], [0, 0, 1], [1, 1, 1]], weight: 3 },
+
+            { matrix: [[1, 1, 1], [0, 1, 0]], weight: 6 },
+            { matrix: [[0, 1, 0], [1, 1, 1]], weight: 6 },
+            { matrix: [[1, 0], [1, 1], [1, 0]], weight: 5 },
+            { matrix: [[0, 1], [1, 1], [0, 1]], weight: 5 },
+
+            { matrix: [[1, 1, 0], [0, 1, 1]], weight: 5 },
+            { matrix: [[0, 1, 1], [1, 1, 0]], weight: 5 },
+            { matrix: [[1, 0], [1, 1], [0, 1]], weight: 5 },
+            { matrix: [[0, 1], [1, 1], [1, 0]], weight: 5 }
+        ];
+
+        // --- 3. TRẠNG THÁI GAME ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const wrapper = document.getElementById('canvasWrapper');
+
+        let board = [];
+        let tray = [null, null, null];
+        let score = 0;
+        let bestScore = parseInt(localStorage.getItem('gp8_best') || '0', 10);
+        let comboStreak = 0;
+        let isGameOver = false;
+
+        let drag = {
+            active: false,
+            trayIndex: -1,
+            piece: null,
+            x: 0,
+            y: 0,
+            isTouch: false,
+            snapRow: -1,
+            snapCol: -1,
+            valid: false,
+            clearRows: [],
+            clearCols: []
+        };
+
+        let particles = [];
+        let popups = [];
+        let flashes = [];
+
+        let metrics = {
+            width: 400,
+            height: 540,
+            boardX: 16,
+            boardY: 16,
+            boardSize: 368,
+            cell: 46,
+            trayY: 400,
+            trayH: 124
+        };
+
+        // --- 4. RESPONSIVE CANVAS ---
+        function resizeCanvas() {
+            const w = wrapper.clientWidth;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const pad = Math.round(w * 0.042);
+
+            metrics.width = w;
+            metrics.boardX = pad;
+            metrics.boardY = pad;
+            metrics.boardSize = w - pad * 2;
+            metrics.cell = metrics.boardSize / GRID_SIZE;
+            metrics.trayY = metrics.boardY + metrics.boardSize + Math.round(pad * 0.9);
+            metrics.trayH = Math.round(metrics.cell * 3.05);
+            metrics.height = metrics.trayY + metrics.trayH + pad;
+
+            canvas.style.width = `${metrics.width}px`;
+            canvas.style.height = `${metrics.height}px`;
+            canvas.width = Math.round(metrics.width * dpr);
+            canvas.height = Math.round(metrics.height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // --- 5. LOGIC SINH KHỐI & KIỂM TRA NƯỚC ĐI ---
+        function createRandomPiece() {
+            const totalWeight = SHAPES.reduce((acc, s) => acc + s.weight, 0);
+            let r = Math.random() * totalWeight;
+            let chosen = SHAPES[0].matrix;
+
+            for (const s of SHAPES) {
+                if (r < s.weight) {
+                    chosen = s.matrix;
+                    break;
+                }
+                r -= s.weight;
+            }
+
+            return {
+                matrix: chosen.map(row => [...row]),
+                rows: chosen.length,
+                cols: chosen[0].length,
+                colorIdx: Math.floor(Math.random() * PALETTE.length)
+            };
+        }
+
+        function refillTrayIfEmpty() {
+            if (tray.every(p => p === null)) {
+                tray = [createRandomPiece(), createRandomPiece(), createRandomPiece()];
+            }
+        }
+
+        function canPlace(piece, startRow, startCol) {
+            if (!piece) return false;
+            for (let r = 0; r < piece.rows; r++) {
+                for (let c = 0; c < piece.cols; c++) {
+                    if (piece.matrix[r][c] === 1) {
+                        const br = startRow + r;
+                        const bc = startCol + c;
+                        if (br < 0 || br >= GRID_SIZE || bc < 0 || bc >= GRID_SIZE) return false;
+                        if (board[br][bc] !== null) return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        function hasAnyValidMove() {
+            for (let i = 0; i < 3; i++) {
+                const p = tray[i];
+                if (!p) continue;
+                for (let r = 0; r <= GRID_SIZE - p.rows; r++) {
+                    for (let c = 0; c <= GRID_SIZE - p.cols; c++) {
+                        if (canPlace(p, r, c)) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function previewClears(piece, snapRow, snapCol) {
+            const temp = board.map(row => [...row]);
+            for (let r = 0; r < piece.rows; r++) {
+                for (let c = 0; c < piece.cols; c++) {
+                    if (piece.matrix[r][c] === 1) {
+                        temp[snapRow + r][snapCol + c] = piece.colorIdx;
+                    }
+                }
+            }
+
+            const rows = [];
+            const cols = [];
+            for (let r = 0; r < GRID_SIZE; r++) {
+                if (temp[r].every(v => v !== null)) rows.push(r);
+            }
+            for (let c = 0; c < GRID_SIZE; c++) {
+                let full = true;
+                for (let r = 0; r < GRID_SIZE; r++) {
+                    if (temp[r][c] === null) {
+                        full = false;
+                        break;
+                    }
+                }
+                if (full) cols.push(c);
+            }
+            return { rows, cols };
+        }
+
+        // --- 6. ĐẶT KHỐI, XÓA HÀNG/CỘT & TÍNH ĐIỂM ---
+        function commitPlacement(trayIdx, snapRow, snapCol) {
+            const piece = tray[trayIdx];
+            if (!piece || !canPlace(piece, snapRow, snapCol)) return;
+
+            let placedCount = 0;
+            for (let r = 0; r < piece.rows; r++) {
+                for (let c = 0; c < piece.cols; c++) {
+                    if (piece.matrix[r][c] === 1) {
+                        board[snapRow + r][snapCol + c] = piece.colorIdx;
+                        placedCount++;
+                    }
+                }
+            }
+
+            tray[trayIdx] = null;
+            sfx.place();
+            addScore(placedCount);
+
+            const fullRows = [];
+            const fullCols = [];
+
+            for (let r = 0; r < GRID_SIZE; r++) {
+                if (board[r].every(v => v !== null)) fullRows.push(r);
+            }
+            for (let c = 0; c < GRID_SIZE; c++) {
+                let full = true;
+                for (let r = 0; r < GRID_SIZE; r++) {
+                    if (board[r][c] === null) {
+                        full = false;
+                        break;
+                    }
+                }
+                if (full) fullCols.push(c);
+            }
+
+            const clearedLines = fullRows.length + fullCols.length;
+
+            if (clearedLines > 0) {
+                comboStreak++;
+                sfx.clear(comboStreak, clearedLines);
+
+                const toClear = new Set();
+                fullRows.forEach(r => {
+                    flashes.push({ type: 'row', idx: r, alpha: 0.75 });
+                    for (let c = 0; c < GRID_SIZE; c++) toClear.add(`${r},${c}`);
+                });
+                fullCols.forEach(c => {
+                    flashes.push({ type: 'col', idx: c, alpha: 0.75 });
+                    for (let r = 0; r < GRID_SIZE; r++) toClear.add(`${r},${c}`);
+                });
+
+                toClear.forEach(key => {
+                    const [r, c] = key.split(',').map(Number);
+                    const colorIdx = board[r][c] ?? 0;
+                    spawnParticles(r, c, PALETTE[colorIdx]);
+                    board[r][c] = null;
+                });
+
+                const lineScore = clearedLines * 10 * clearedLines;
+                const comboBonus = comboStreak > 1 ? comboStreak * 15 : 0;
+                const earned = lineScore + comboBonus;
+                addScore(earned);
+
+                const cx = metrics.boardX + (snapCol + piece.cols / 2) * metrics.cell;
+                const cy = metrics.boardY + (snapRow + piece.rows / 2) * metrics.cell;
+
+                let text = `+${earned}`;
+                if (comboStreak >= 2 && clearedLines >= 2) {
+                    text = `COMBO ×${comboStreak} · +${earned}`;
+                } else if (comboStreak >= 2) {
+                    text = `COMBO ×${comboStreak} · +${earned}`;
+                } else if (clearedLines >= 2) {
+                    text = `×${clearedLines} HÀNG · +${earned}`;
+                }
+
+                popups.push({
+                    text,
+                    x: Math.max(80, Math.min(metrics.width - 80, cx)),
+                    y: Math.max(36, cy),
+                    vy: -1.35,
+                    alpha: 1
+                });
+
+                if (clearedLines >= 2) {
+                    canvas.classList.remove('shake-board');
+                    void canvas.offsetWidth;
+                    canvas.classList.add('shake-board');
+                }
+            } else {
+                comboStreak = 0;
+            }
+
+            updateUI();
+            refillTrayIfEmpty();
+
+            if (!hasAnyValidMove()) {
+                handleGameOver();
+            }
+        }
+
+        function addScore(pts) {
+            score += pts;
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('gp8_best', bestScore.toString());
+            }
+        }
+
+        function spawnParticles(row, col, colorObj) {
+            const cx = metrics.boardX + (col + 0.5) * metrics.cell;
+            const cy = metrics.boardY + (row + 0.5) * metrics.cell;
+
+            for (let i = 0; i < 6; i++) {
+                const angle = (Math.PI * 2 * i) / 6 + (Math.random() - 0.5) * 0.4;
+                const speed = 1.6 + Math.random() * 2.8;
+                particles.push({
+                    x: cx,
+                    y: cy,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 0.6,
+                    size: 4 + Math.random() * 3.5,
+                    color: colorObj.fill,
+                    alpha: 1,
+                    decay: 0.03 + Math.random() * 0.015
+                });
+            }
+        }
+
+        // --- 7. KÉO THẢ (MOUSE & TOUCH) ---
+        function getPointer(e) {
+            const rect = canvas.getBoundingClientRect();
+            const touch = e.touches ? e.touches[0] : null;
+            return {
+                x: (touch ? touch.clientX : e.clientX) - rect.left,
+                y: (touch ? touch.clientY : e.clientY) - rect.top,
+                isTouch: Boolean(touch)
+            };
+        }
+
+        function onPointerDown(e) {
+            if (isGameOver) return;
+            const pt = getPointer(e);
+
+            if (pt.y >= metrics.trayY - 10 && pt.y <= metrics.height) {
+                const slotW = metrics.width / 3;
+                const idx = Math.floor(pt.x / slotW);
+                if (idx >= 0 && idx < 3 && tray[idx] !== null) {
+                    if (e.cancelable) e.preventDefault();
+                    sfx.pickup();
+                    drag.active = true;
+                    drag.trayIndex = idx;
+                    drag.piece = tray[idx];
+                    drag.x = pt.x;
+                    drag.y = pt.y;
+                    drag.isTouch = pt.isTouch;
+                    updateSnap();
+                }
+            }
+        }
+
+        function onPointerMove(e) {
+            if (!drag.active) return;
+            if (e.cancelable) e.preventDefault();
+            const pt = getPointer(e);
+            drag.x = pt.x;
+            drag.y = pt.y;
+            updateSnap();
+        }
+
+        function onPointerUp(e) {
+            if (!drag.active) return;
+            if (e.cancelable) e.preventDefault();
+
+            if (drag.valid && drag.snapRow !== -1 && drag.snapCol !== -1) {
+                commitPlacement(drag.trayIndex, drag.snapRow, drag.snapCol);
+            } else {
+                sfx.invalid();
+            }
+
+            drag.active = false;
+            drag.trayIndex = -1;
+            drag.piece = null;
+            drag.valid = false;
+            drag.clearRows = [];
+            drag.clearCols = [];
+        }
+
+        function updateSnap() {
+            const p = drag.piece;
+            if (!p) return;
+
+            // Đẩy mảnh lên trên ngón tay khi thao tác cảm ứng để không bị che tầm nhìn
+            const offsetY = drag.isTouch ? metrics.cell * 2.1 : metrics.cell * 0.55;
+            const pw = p.cols * metrics.cell;
+            const ph = p.rows * metrics.cell;
+
+            const left = drag.x - pw / 2;
+            const top = drag.y - offsetY - ph / 2;
+
+            const col = Math.round((left - metrics.boardX) / metrics.cell);
+            const row = Math.round((top - metrics.boardY) / metrics.cell);
+
+            if (canPlace(p, row, col)) {
+                drag.snapRow = row;
+                drag.snapCol = col;
+                drag.valid = true;
+                const sim = previewClears(p, row, col);
+                drag.clearRows = sim.rows;
+                drag.clearCols = sim.cols;
+            } else {
+                drag.snapRow = -1;
+                drag.snapCol = -1;
+                drag.valid = false;
+                drag.clearRows = [];
+                drag.clearCols = [];
+            }
+        }
+
+        canvas.addEventListener('mousedown', onPointerDown);
+        window.addEventListener('mousemove', onPointerMove);
+        window.addEventListener('mouseup', onPointerUp);
+
+        canvas.addEventListener('touchstart', onPointerDown, { passive: false });
+        window.addEventListener('touchmove', onPointerMove, { passive: false });
+        window.addEventListener('touchend', onPointerUp, { passive: false });
+        window.addEventListener('touchcancel', onPointerUp, { passive: false });
+
+        // --- 8. VẼ ĐỒ HỌA CANVAS TỐI GIẢN SẮC NÉT ---
+        function roundRect(ctx, x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.lineTo(x + w - r, y);
+            ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+            ctx.lineTo(x + w, y + h - r);
+            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            ctx.lineTo(x + r, y + h);
+            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+            ctx.lineTo(x, y + r);
+            ctx.quadraticCurveTo(x, y, x + r, y);
+            ctx.closePath();
+        }
+
+        // Vẽ viên gạch phẳng sắc nét với viền tinh tế
+        function drawTile(x, y, size, colorObj, alpha = 1) {
+            const gap = Math.max(1.5, size * 0.045);
+            const bx = x + gap;
+            const by = y + gap;
+            const bs = size - gap * 2;
+            const radius = Math.max(4, bs * 0.18);
+
+            ctx.save();
+            ctx.globalAlpha = alpha;
+
+            // Thân gạch phẳng
+            roundRect(ctx, bx, by, bs, bs, radius);
+            ctx.fillStyle = colorObj.fill;
+            ctx.fill();
+
+            // Đường viền đáy tạo độ dày nhẹ nhàng
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = colorObj.border;
+            ctx.stroke();
+
+            // Điểm nhấn sáng nhẹ ở cạnh trên
+            const inset = Math.max(2.5, bs * 0.14);
+            ctx.beginPath();
+            ctx.moveTo(bx + inset, by + inset * 0.75);
+            ctx.lineTo(bx + bs - inset, by + inset * 0.75);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+            ctx.lineWidth = Math.max(1.5, bs * 0.06);
+            ctx.lineCap = 'round';
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        function renderLoop() {
+            ctx.clearRect(0, 0, metrics.width, metrics.height);
+
+            // 1. Nền bàn cờ 8x8 màu ấm (#EAE6DF)
+            roundRect(ctx, metrics.boardX - 5, metrics.boardY - 5, metrics.boardSize + 10, metrics.boardSize + 10, 14);
+            ctx.fillStyle = '#EAE6DF';
+            ctx.fill();
+
+            // 2. Các ô lưới trống & các khối đã đặt
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const cx = metrics.boardX + c * metrics.cell;
+                    const cy = metrics.boardY + r * metrics.cell;
+                    const gap = Math.max(1.5, metrics.cell * 0.045);
+
+                    const altBlock = (Math.floor(r / 4) + Math.floor(c / 4)) % 2 === 0;
+                    roundRect(ctx, cx + gap, cy + gap, metrics.cell - gap * 2, metrics.cell - gap * 2, 6);
+                    ctx.fillStyle = altBlock ? '#F5F3EE' : '#EFECE6';
+                    ctx.fill();
+
+                    if (board[r][c] !== null) {
+                        const willClear = drag.active && drag.valid &&
+                            (drag.clearRows.includes(r) || drag.clearCols.includes(c));
+
+                        const tileColor = willClear && drag.piece
+                            ? PALETTE[drag.piece.colorIdx]
+                            : PALETTE[board[r][c]];
+
+                        drawTile(cx, cy, metrics.cell, tileColor, 1);
+
+                        if (willClear) {
+                            ctx.save();
+                            roundRect(ctx, cx + gap, cy + gap, metrics.cell - gap * 2, metrics.cell - gap * 2, 6);
+                            ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+                            ctx.fill();
+                            ctx.restore();
+                        }
+                    }
+                }
+            }
+
+            // 3. Bóng mờ xem trước (Ghost preview)
+            if (drag.active && drag.valid && drag.piece) {
+                const colorObj = PALETTE[drag.piece.colorIdx];
+                for (let r = 0; r < drag.piece.rows; r++) {
+                    for (let c = 0; c < drag.piece.cols; c++) {
+                        if (drag.piece.matrix[r][c] === 1) {
+                            const gx = metrics.boardX + (drag.snapCol + c) * metrics.cell;
+                            const gy = metrics.boardY + (drag.snapRow + r) * metrics.cell;
+                            drawTile(gx, gy, metrics.cell, colorObj, 0.32);
+                        }
+                    }
+                }
+            }
+
+            // 4. Hiệu ứng lóe sáng khi ăn hàng/cột
+            for (let i = flashes.length - 1; i >= 0; i--) {
+                const f = flashes[i];
+                ctx.save();
+                ctx.globalAlpha = f.alpha;
+                ctx.fillStyle = '#FFFFFF';
+                if (f.type === 'row') {
+                    roundRect(ctx, metrics.boardX, metrics.boardY + f.idx * metrics.cell + 2, metrics.boardSize, metrics.cell - 4, 8);
+                } else {
+                    roundRect(ctx, metrics.boardX + f.idx * metrics.cell + 2, metrics.boardY, metrics.cell - 4, metrics.boardSize, 8);
+                }
+                ctx.fill();
+                ctx.restore();
+
+                f.alpha -= 0.06;
+                if (f.alpha <= 0) flashes.splice(i, 1);
+            }
+
+            // 5. Đường kẻ phân cách nhẹ giữa bàn cờ và khay 3 khối
+            ctx.beginPath();
+            ctx.moveTo(metrics.boardX, metrics.trayY - 6);
+            ctx.lineTo(metrics.width - metrics.boardX, metrics.trayY - 6);
+            ctx.strokeStyle = '#F5F5F4';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // 6. Vẽ 3 mảnh trong khay bên dưới
+            const slotW = metrics.width / 3;
+            for (let i = 0; i < 3; i++) {
+                if (drag.active && drag.trayIndex === i) continue;
+                const p = tray[i];
+                if (!p) continue;
+
+                const miniCell = Math.min(metrics.cell * 0.56, (slotW - 18) / Math.max(p.cols, 3));
+                const totalW = p.cols * miniCell;
+                const totalH = p.rows * miniCell;
+                const sx = i * slotW + (slotW - totalW) / 2;
+                const sy = metrics.trayY + (metrics.trayH - totalH) / 2;
+                const colorObj = PALETTE[p.colorIdx];
+
+                let canFit = false;
+                for (let br = 0; br <= GRID_SIZE - p.rows && !canFit; br++) {
+                    for (let bc = 0; bc <= GRID_SIZE - p.cols; bc++) {
+                        if (canPlace(p, br, bc)) {
+                            canFit = true;
+                            break;
+                        }
+                    }
+                }
+
+                for (let r = 0; r < p.rows; r++) {
+                    for (let c = 0; c < p.cols; c++) {
+                        if (p.matrix[r][c] === 1) {
+                            drawTile(sx + c * miniCell, sy + r * miniCell, miniCell, colorObj, canFit ? 1 : 0.3);
+                        }
+                    }
+                }
+            }
+
+            // 7. Vẽ mảnh đang kéo
+            if (drag.active && drag.piece) {
+                const p = drag.piece;
+                const colorObj = PALETTE[p.colorIdx];
+                const offsetY = drag.isTouch ? metrics.cell * 2.1 : metrics.cell * 0.55;
+                const dragSize = metrics.cell * 0.96;
+                const dx = drag.x - (p.cols * dragSize) / 2;
+                const dy = drag.y - offsetY - (p.rows * dragSize) / 2;
+
+                ctx.save();
+                ctx.shadowColor = 'rgba(28, 25, 23, 0.18)';
+                ctx.shadowBlur = 14;
+                ctx.shadowOffsetY = 6;
+                for (let r = 0; r < p.rows; r++) {
+                    for (let c = 0; c < p.cols; c++) {
+                        if (p.matrix[r][c] === 1) {
+                            drawTile(dx + c * dragSize, dy + r * dragSize, dragSize, colorObj, 0.96);
+                        }
+                    }
+                }
+                ctx.restore();
+            }
+
+            // 8. Hạt nổ (Particles)
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, pt.alpha);
+                ctx.fillStyle = pt.color;
+                roundRect(ctx, pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size, 2);
+                ctx.fill();
+                ctx.restore();
+
+                pt.x += pt.vx;
+                pt.y += pt.vy;
+                pt.vy += 0.11;
+                pt.alpha -= pt.decay;
+                if (pt.alpha <= 0) particles.splice(i, 1);
+            }
+
+            // 9. Chữ điểm bay lên
+            for (let i = popups.length - 1; i >= 0; i--) {
+                const pop = popups[i];
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, pop.alpha);
+                ctx.font = '800 15px "Plus Jakarta Sans", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#FFFFFF';
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.strokeText(pop.text, pop.x, pop.y);
+                ctx.fillStyle = '#1C1917';
+                ctx.fillText(pop.text, pop.x, pop.y);
+                ctx.restore();
+
+                pop.y += pop.vy;
+                pop.alpha -= 0.02;
+                if (pop.alpha <= 0) popups.splice(i, 1);
+            }
+
+            requestAnimationFrame(renderLoop);
+        }
+
+        // --- 9. UI & MODAL CONTROLS ---
+        function updateUI() {
+            document.getElementById('uiScore').textContent = score.toLocaleString('vi-VN');
+            document.getElementById('uiBest').textContent = bestScore.toLocaleString('vi-VN');
+
+            const comboEl = document.getElementById('uiCombo');
+            const displayCombo = Math.max(1, comboStreak);
+            comboEl.textContent = `×${displayCombo}`;
+            comboEl.className = comboStreak >= 2
+                ? 'text-xl font-extrabold text-[#E11D48] tabular-nums leading-tight mt-0.5'
+                : 'text-xl font-extrabold text-[#78716C] tabular-nums leading-tight mt-0.5';
+        }
+
+        function resetGame() {
+            isGameOver = false;
+            score = 0;
+            comboStreak = 0;
+            particles = [];
+            popups = [];
+            flashes = [];
+            drag.active = false;
+
+            board = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
+            tray = [createRandomPiece(), createRandomPiece(), createRandomPiece()];
+
+            closeModal('gameOverModal');
+            updateUI();
+        }
+
+        function handleGameOver() {
+            if (isGameOver) return;
+            isGameOver = true;
+            sfx.gameOver();
+
+            document.getElementById('goScore').textContent = score.toLocaleString('vi-VN');
+            document.getElementById('goBest').textContent = bestScore.toLocaleString('vi-VN');
+
+            const newBestEl = document.getElementById('goNewBest');
+            if (score > 0 && score >= bestScore) {
+                newBestEl.classList.remove('hidden');
+            } else {
+                newBestEl.classList.add('hidden');
+            }
+
+            setTimeout(() => openModal('gameOverModal'), 300);
+        }
+
+        window.openModal = function(id) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+        };
+
+        window.closeModal = function(id) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+        };
+
+        function syncSoundUI() {
+            document.getElementById('iconSoundOn').classList.toggle('hidden', sfx.muted);
+            document.getElementById('iconSoundOff').classList.toggle('hidden', !sfx.muted);
+        }
+
+        document.getElementById('btnHelp').addEventListener('click', () => openModal('helpModal'));
+        document.getElementById('btnPrivacy').addEventListener('click', () => openModal('privacyModal'));
+        document.getElementById('btnRestart').addEventListener('click', resetGame);
+        document.getElementById('btnPlayAgain').addEventListener('click', resetGame);
+
+        document.getElementById('btnSound').addEventListener('click', () => {
+            sfx.toggle();
+            syncSoundUI();
+        });
+
+        // Đóng modal khi bấm ra vùng nền mờ bên ngoài
+        ['helpModal', 'privacyModal'].forEach(id => {
+            document.getElementById(id).addEventListener('click', (e) => {
+                if (e.target.id === id) closeModal(id);
+            });
+        });
+
+        window.onload = function() {
+            syncSoundUI();
+            resizeCanvas();
+            resetGame();
+            requestAnimationFrame(renderLoop);
+        };
+    </script>
+</body>
+</html>
